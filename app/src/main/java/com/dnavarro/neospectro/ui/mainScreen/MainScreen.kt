@@ -76,7 +76,6 @@ import com.dnavarro.neospectro.ui.mainScreen.components.CustomColorPickerBottomS
 import com.dnavarro.neospectro.ui.mainScreen.components.ThemeSelectorStrip
 import com.dnavarro.neospectro.ui.theme.GlassDefaults
 import com.dnavarro.neospectro.ui.theme.NeospectroShapeDefaults.bottomListItemShape
-import com.dnavarro.neospectro.ui.theme.NeospectroShapeDefaults.cardShape
 import com.dnavarro.neospectro.ui.theme.NeospectroShapeDefaults.topListItemShape
 import com.dnavarro.neospectro.ui.theme.NeospectroTheme
 import com.dnavarro.neospectro.ui.theme.frostedGlass
@@ -107,6 +106,7 @@ fun MainScreen(
     val audioVizEnabled = uiState.audioVizEnabled
     val hasBgImage = uiState.hasBgImage
     val bgImageTrigger = uiState.bgImageTrigger
+    val glowEnabled = uiState.glowEnabled
     val isCustomThemeEnabled = uiState.isCustomThemeEnabled
     val customEdgeColor = uiState.customEdgeColor
     val customMiddleColor = uiState.customMiddleColor
@@ -298,15 +298,27 @@ fun MainScreen(
                     }
                 )
 
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     SettingsSwitchItem(
                         icon = R.drawable.graphic_eq,
                         label = R.string.enable_audio_visualization,
                         description = R.string.enable_audio_visualization_desc,
                         checked = audioVizEnabled,
-                        shape = cardShape,
+                        shape = topListItemShape,
                         hazeState = hazeState,
                         onCheckedChange = onAudioVizClick
+                    )
+                    SettingsSwitchItem(
+                        icon = R.drawable.glow,
+                        label = R.string.glow_effect,
+                        description = R.string.glow_effect_desc,
+                        checked = glowEnabled,
+                        shape = bottomListItemShape,
+                        hazeState = hazeState,
+                        onCheckedChange = { viewModel.updateGlowEnabled(it) }
                     )
                 }
             }

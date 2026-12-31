@@ -55,6 +55,36 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
         .asFloatBuffer()
         .apply { put(mBgPoints).position(0) }
 
+    // Glow Handles & Offscreen FBOs (0 = tight blur, 1 = temp, 2 = wide blur)
+    private var mBlurProgramHandle = 0
+    private var mBlurPositionHandle = 0
+    private var mBlurTexCoordHandle = 0
+    private var mBlurTextureUniformHandle = 0
+    private var mBlurTexelOffsetUniformHandle = 0
+
+    private var mGlowCompositeProgramHandle = 0
+    private var mGlowCompositePositionHandle = 0
+    private var mGlowCompositeTexCoordHandle = 0
+    private var mGlowTightTextureUniformHandle = 0
+    private var mGlowWideTextureUniformHandle = 0
+
+    private val mGlowFboIds = IntArray(3)
+    private val mGlowTexIds = IntArray(3)
+    private var mGlowWidth = 0
+    private var mGlowHeight = 0
+    private var mGlowFboReady = false
+
+    private val mQuadPoints = floatArrayOf(
+        -1f, -1f, 0f, 0f,
+        1f, -1f, 1f, 0f,
+        -1f,  1f, 0f, 1f,
+        1f,  1f, 1f, 1f
+    )
+    private val mQuadVertexBuffer: FloatBuffer = ByteBuffer.allocateDirect(mQuadPoints.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply { put(mQuadPoints).position(0) }
+
     // Colors
     var mEdgeColor: Int = Color.rgb(3, 3, 255)
     var mMiddleColor: Int = Color.rgb(0, 128, 255)
@@ -68,6 +98,8 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
     private var mVisible = false
     @Volatile
     private var mAudioEnabled = false
+    @Volatile
+    private var mGlowEnabled = false
     private var mLastIsIdle = true
 
     init {
@@ -108,9 +140,17 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
         val bitmap = generateGradientBitmap(mEdgeColor, mMiddleColor, mCenterColor)
         mTextureId = loadTexture(bitmap)
 
-        // Load Background Image if enabled
+        // Reset offscreen glow FBO handles on new EGL context
+        mGlowFboIds.fill(0)
+        mGlowTexIds.fill(0)
+        mGlowWidth = 0
+        mGlowHeight = 0
+        mGlowFboReady = false
+
+        // Load Background Image & Glow preference
         mBgTextureId = 0
         val settingsRepository = com.dnavarro.neospectro.data.SettingsRepository.getInstance(context)
+        mGlowEnabled = settingsRepository.isGlowEnabled()
         if (settingsRepository.hasBgImage()) {
             val file = settingsRepository.getBackgroundImageFile()
             if (file.exists()) {
@@ -154,6 +194,31 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
         mBgPositionHandle = GLES20.glGetAttribLocation(mBgProgramHandle, "a_Position")
         mBgTexCoordHandle = GLES20.glGetAttribLocation(mBgProgramHandle, "a_TexCoordinate")
         mBgTextureUniformHandle = GLES20.glGetUniformLocation(mBgProgramHandle, "u_Texture")
+
+        // Compile Glow Blur & Composite Shaders
+        val quadVertexShader = loadShader(GLES20.GL_VERTEX_SHADER, BG_VERTEX_SHADER_CODE)
+        val blurFragmentShader = loadShader(GLES20.GL_FRAGMENT_SHADER, BLUR_FRAGMENT_SHADER_CODE)
+        mBlurProgramHandle = GLES20.glCreateProgram().also {
+            GLES20.glAttachShader(it, quadVertexShader)
+            GLES20.glAttachShader(it, blurFragmentShader)
+            GLES20.glLinkProgram(it)
+        }
+        mBlurPositionHandle = GLES20.glGetAttribLocation(mBlurProgramHandle, "a_Position")
+        mBlurTexCoordHandle = GLES20.glGetAttribLocation(mBlurProgramHandle, "a_TexCoordinate")
+        mBlurTextureUniformHandle = GLES20.glGetUniformLocation(mBlurProgramHandle, "u_Texture")
+        mBlurTexelOffsetUniformHandle = GLES20.glGetUniformLocation(mBlurProgramHandle, "u_TexelOffset")
+
+        val glowCompositeFragmentShader =
+            loadShader(GLES20.GL_FRAGMENT_SHADER, GLOW_COMPOSITE_FRAGMENT_SHADER_CODE)
+        mGlowCompositeProgramHandle = GLES20.glCreateProgram().also {
+            GLES20.glAttachShader(it, quadVertexShader)
+            GLES20.glAttachShader(it, glowCompositeFragmentShader)
+            GLES20.glLinkProgram(it)
+        }
+        mGlowCompositePositionHandle = GLES20.glGetAttribLocation(mGlowCompositeProgramHandle, "a_Position")
+        mGlowCompositeTexCoordHandle = GLES20.glGetAttribLocation(mGlowCompositeProgramHandle, "a_TexCoordinate")
+        mGlowTightTextureUniformHandle = GLES20.glGetUniformLocation(mGlowCompositeProgramHandle, "u_TightTexture")
+        mGlowWideTextureUniformHandle = GLES20.glGetUniformLocation(mGlowCompositeProgramHandle, "u_WideTexture")
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -176,9 +241,11 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-
-        if (!mVisible) return
+        if (!mVisible) {
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            return
+        }
 
         // Update Logic
         updateWaveLogic()
@@ -187,6 +254,42 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
         mVertexBuffer.position(0)
         mVertexBuffer.put(mPoints)
         mVertexBuffer.position(0)
+
+        // Render offscreen dual-radius edge glow if enabled
+        val useGlow = if (mGlowEnabled && mWidth > 0 && mHeight > 0) {
+            ensureGlowFbos()
+        } else {
+            if (mGlowFboReady) releaseGlowFbos()
+            false
+        }
+
+        if (useGlow) {
+            GLES20.glViewport(0, 0, mGlowWidth, mGlowHeight)
+
+            // Pass 1: Render wave into FBO 0
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, mGlowFboIds[0])
+            GLES20.glClearColor(0f, 0f, 0f, 0f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            drawWave()
+
+            val invW = 1f / mGlowWidth
+            val invH = 1f / mGlowHeight
+
+            // Pass 2 & 3: Tight Gaussian blur -> FBO 0
+            drawBlurPass(mGlowTexIds[0], mGlowFboIds[1], invW * 1.1f, 0f)
+            drawBlurPass(mGlowTexIds[1], mGlowFboIds[0], 0f, invH * 1.1f)
+
+            // Pass 4 & 5: Wide Gaussian blur -> FBO 2
+            drawBlurPass(mGlowTexIds[0], mGlowFboIds[1], invW * 2.4f, 0f)
+            drawBlurPass(mGlowTexIds[1], mGlowFboIds[2], 0f, invH * 2.4f)
+
+            // Restore default framebuffer and full viewport
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GLES20.glViewport(0, 0, mWidth, mHeight)
+        }
+
+        GLES20.glClearColor(0f, 0f, 0f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
         // Draw Background
         if (mBgTextureId != 0) {
@@ -212,9 +315,19 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
             GLES20.glDisableVertexAttribArray(mBgTexCoordHandle)
         }
 
+        // Composite additive glow behind the crisp wave so glow radiates cleanly from its edges
+        if (useGlow) {
+            drawGlowComposite()
+        }
+
         // Draw Foreground Wave
+        drawWave()
+    }
+
+    private fun drawWave() {
         GLES20.glUseProgram(mProgramHandle)
 
+        mVertexBuffer.position(0)
         GLES20.glVertexAttribPointer(mPositionHandle, 2, GLES20.GL_FLOAT, false, 4 * 4, mVertexBuffer)
         GLES20.glEnableVertexAttribArray(mPositionHandle)
 
@@ -229,12 +342,129 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mTextureId)
         GLES20.glUniform1i(mTextureUniformHandle, 0)
 
-
         // Draw Triangle Strip
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, mPoints.size / 4)
 
         GLES20.glDisableVertexAttribArray(mPositionHandle)
         GLES20.glDisableVertexAttribArray(mTexCoordHandle)
+    }
+
+    private fun drawBlurPass(sourceTexId: Int, targetFboId: Int, offsetX: Float, offsetY: Float) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, targetFboId)
+        GLES20.glUseProgram(mBlurProgramHandle)
+
+        mQuadVertexBuffer.position(0)
+        GLES20.glVertexAttribPointer(mBlurPositionHandle, 2, GLES20.GL_FLOAT, false, 4 * 4, mQuadVertexBuffer)
+        GLES20.glEnableVertexAttribArray(mBlurPositionHandle)
+
+        mQuadVertexBuffer.position(2)
+        GLES20.glVertexAttribPointer(mBlurTexCoordHandle, 2, GLES20.GL_FLOAT, false, 4 * 4, mQuadVertexBuffer)
+        GLES20.glEnableVertexAttribArray(mBlurTexCoordHandle)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sourceTexId)
+        GLES20.glUniform1i(mBlurTextureUniformHandle, 0)
+        GLES20.glUniform2f(mBlurTexelOffsetUniformHandle, offsetX, offsetY)
+
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+        GLES20.glDisableVertexAttribArray(mBlurPositionHandle)
+        GLES20.glDisableVertexAttribArray(mBlurTexCoordHandle)
+    }
+
+    private fun drawGlowComposite() {
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+
+        GLES20.glUseProgram(mGlowCompositeProgramHandle)
+
+        mQuadVertexBuffer.position(0)
+        GLES20.glVertexAttribPointer(mGlowCompositePositionHandle, 2, GLES20.GL_FLOAT, false, 4 * 4, mQuadVertexBuffer)
+        GLES20.glEnableVertexAttribArray(mGlowCompositePositionHandle)
+
+        mQuadVertexBuffer.position(2)
+        GLES20.glVertexAttribPointer(mGlowCompositeTexCoordHandle, 2, GLES20.GL_FLOAT, false, 4 * 4, mQuadVertexBuffer)
+        GLES20.glEnableVertexAttribArray(mGlowCompositeTexCoordHandle)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mGlowTexIds[0])
+        GLES20.glUniform1i(mGlowTightTextureUniformHandle, 0)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mGlowTexIds[2])
+        GLES20.glUniform1i(mGlowWideTextureUniformHandle, 1)
+
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+        GLES20.glDisableVertexAttribArray(mGlowCompositePositionHandle)
+        GLES20.glDisableVertexAttribArray(mGlowCompositeTexCoordHandle)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    private fun ensureGlowFbos(): Boolean {
+        val targetW = (mWidth / 4).coerceAtLeast(1)
+        val targetH = (mHeight / 4).coerceAtLeast(1)
+        if (mGlowFboReady && mGlowWidth == targetW && mGlowHeight == targetH) {
+            return true
+        }
+
+        releaseGlowFbos()
+
+        GLES20.glGenFramebuffers(3, mGlowFboIds, 0)
+        GLES20.glGenTextures(3, mGlowTexIds, 0)
+
+        for (i in 0 until 3) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mGlowTexIds[i])
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D,
+                0,
+                GLES20.GL_RGBA,
+                targetW,
+                targetH,
+                0,
+                GLES20.GL_RGBA,
+                GLES20.GL_UNSIGNED_BYTE,
+                null
+            )
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, mGlowFboIds[i])
+            GLES20.glFramebufferTexture2D(
+                GLES20.GL_FRAMEBUFFER,
+                GLES20.GL_COLOR_ATTACHMENT0,
+                GLES20.GL_TEXTURE_2D,
+                mGlowTexIds[i],
+                0
+            )
+            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                releaseGlowFbos()
+                return false
+            }
+        }
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        mGlowWidth = targetW
+        mGlowHeight = targetH
+        mGlowFboReady = true
+        return true
+    }
+
+    private fun releaseGlowFbos() {
+        if (mGlowFboIds[0] != 0) {
+            GLES20.glDeleteFramebuffers(3, mGlowFboIds, 0)
+            mGlowFboIds.fill(0)
+        }
+        if (mGlowTexIds[0] != 0) {
+            GLES20.glDeleteTextures(3, mGlowTexIds, 0)
+            mGlowTexIds.fill(0)
+        }
+        mGlowWidth = 0
+        mGlowHeight = 0
+        mGlowFboReady = false
     }
 
     private fun updateWaveLogic() {
@@ -283,6 +513,10 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
         } else if (!enabled && wasEnabled) {
             stopAudio()
         }
+    }
+
+    fun setGlowEnabled(enabled: Boolean) {
+        mGlowEnabled = enabled
     }
 
     private fun startAudio() {
@@ -441,6 +675,37 @@ class GLES20Renderer(private val context: Context) : GLSurfaceView.Renderer {
             
             void main() {
                 gl_FragColor = texture2D(u_Texture, v_TexCoordinate);
+            }
+        """
+
+        // 9-tap separable Gaussian blur using 5 hardware bilinear taps
+        private const val BLUR_FRAGMENT_SHADER_CODE = """
+            precision mediump float;
+            uniform sampler2D u_Texture;
+            uniform vec2 u_TexelOffset;
+            varying vec2 v_TexCoordinate;
+
+            void main() {
+                vec4 sum = texture2D(u_Texture, v_TexCoordinate) * 0.2270270270;
+                sum += texture2D(u_Texture, v_TexCoordinate + u_TexelOffset * 1.3846153846) * 0.3162162162;
+                sum += texture2D(u_Texture, v_TexCoordinate - u_TexelOffset * 1.3846153846) * 0.3162162162;
+                sum += texture2D(u_Texture, v_TexCoordinate + u_TexelOffset * 3.2307692308) * 0.0702702703;
+                sum += texture2D(u_Texture, v_TexCoordinate - u_TexelOffset * 3.2307692308) * 0.0702702703;
+                gl_FragColor = sum;
+            }
+        """
+
+        private const val GLOW_COMPOSITE_FRAGMENT_SHADER_CODE = """
+            precision mediump float;
+            uniform sampler2D u_TightTexture;
+            uniform sampler2D u_WideTexture;
+            varying vec2 v_TexCoordinate;
+
+            void main() {
+                vec3 tight = texture2D(u_TightTexture, v_TexCoordinate).rgb;
+                vec3 wide = texture2D(u_WideTexture, v_TexCoordinate).rgb;
+                vec3 glow = tight * 0.75 + wide * 1.05;
+                gl_FragColor = vec4(glow, 0.0);
             }
         """
 

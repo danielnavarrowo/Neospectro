@@ -8,6 +8,7 @@ data class MainUiState(
     val audioVizEnabled: Boolean = false,
     val hasBgImage: Boolean = false,
     val bgImageTrigger: Int = 0,
+    val glowEnabled: Boolean = false,
     val isCustomThemeEnabled: Boolean = false,
     val customEdgeColor: Int = 0xFF0303FF.toInt(),
     val customMiddleColor: Int = 0xFF7B7BFF.toInt(),

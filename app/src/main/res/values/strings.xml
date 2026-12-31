@@ -10,6 +10,8 @@
     <string name="reverse_color_order">Reverse the color order</string>
     <string name="background_image">Background image</string>
     <string name="background_image_desc">Select an image from the gallery to set as the background.</string>
+    <string name="glow_effect">Glow effect</string>
+    <string name="glow_effect_desc">Adds a soft neon glow around the edges of the wave.</string>
     <string name="apply">Apply</string>
     <string name="choose_image">Choose image</string>
 

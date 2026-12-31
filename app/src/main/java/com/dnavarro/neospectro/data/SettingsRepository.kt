@@ -40,6 +40,7 @@ class SettingsRepository private constructor(context: Context) {
             audioVizEnabled = prefs.getBoolean(Constants.PREF_AUDIO_VIZ, false),
             hasBgImage = prefs.getBoolean(Constants.PREF_HAS_BG_IMAGE, false),
             bgImageTrigger = 0,
+            glowEnabled = prefs.getBoolean(Constants.PREF_GLOW_ENABLED, false),
             isCustomThemeEnabled = prefs.getBoolean(Constants.PREF_CUSTOM_THEME_ENABLED, false),
             customEdgeColor = prefs.getInt(Constants.PREF_CUSTOM_EDGE_COLOR, 0xFF0303FF.toInt()),
             customMiddleColor = prefs.getInt(Constants.PREF_CUSTOM_MIDDLE_COLOR, 0xFF7B7BFF.toInt()),
@@ -48,45 +49,22 @@ class SettingsRepository private constructor(context: Context) {
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
-    private val _selectedTheme = MutableStateFlow(_uiState.value.selectedTheme)
-    val selectedTheme: StateFlow<String> = _selectedTheme.asStateFlow()
-
-    private val _reverseColors = MutableStateFlow(_uiState.value.reverseColors)
-    val reverseColors: StateFlow<Boolean> = _reverseColors.asStateFlow()
-
-    private val _audioVizEnabled = MutableStateFlow(_uiState.value.audioVizEnabled)
-    val audioVizEnabled: StateFlow<Boolean> = _audioVizEnabled.asStateFlow()
-
-    private val _hasBgImage = MutableStateFlow(_uiState.value.hasBgImage)
-
     private val _bgImageTrigger = MutableStateFlow(_uiState.value.bgImageTrigger)
     val bgImageTrigger: StateFlow<Int> = _bgImageTrigger.asStateFlow()
-
-    private val _isCustomThemeEnabled = MutableStateFlow(_uiState.value.isCustomThemeEnabled)
-    val isCustomThemeEnabled: StateFlow<Boolean> = _isCustomThemeEnabled.asStateFlow()
-
-    private val _customEdgeColor = MutableStateFlow(_uiState.value.customEdgeColor)
-    val customEdgeColor: StateFlow<Int> = _customEdgeColor.asStateFlow()
-
-    private val _customMiddleColor = MutableStateFlow(_uiState.value.customMiddleColor)
-    val customMiddleColor: StateFlow<Int> = _customMiddleColor.asStateFlow()
-
-    private val _customCenterColor = MutableStateFlow(_uiState.value.customCenterColor)
-    val customCenterColor: StateFlow<Int> = _customCenterColor.asStateFlow()
 
     fun getTheme(): String = _uiState.value.selectedTheme
 
     fun getActiveWaveTheme(): WaveTheme {
-        val state = _uiState.value
-        return if (state.isCustomThemeEnabled) {
+        (val selectedTheme1 = selectedTheme, val isCustomThemeEnabled1 = isCustomThemeEnabled, val customEdgeColor1 = customEdgeColor, val customMiddleColor1 = customMiddleColor, val customCenterColor1 = customCenterColor) = _uiState.value
+        return if (isCustomThemeEnabled1) {
             WaveTheme(
                 id = Constants.THEME_CUSTOM,
-                edgeColor = state.customEdgeColor,
-                middleColor = state.customMiddleColor,
-                centerColor = state.customCenterColor
+                edgeColor = customEdgeColor1,
+                middleColor = customMiddleColor1,
+                centerColor = customCenterColor1
             )
         } else {
-            ThemeRepository.getTheme(state.selectedTheme)
+            ThemeRepository.getTheme(selectedTheme1)
         }
     }
 
@@ -96,20 +74,18 @@ class SettingsRepository private constructor(context: Context) {
 
     fun hasBgImage(): Boolean = _uiState.value.hasBgImage
 
+    fun isGlowEnabled(): Boolean = _uiState.value.glowEnabled
+
     fun getBackgroundImageFile(): File {
         return File(appContext.filesDir, "bg_image.jpg")
     }
 
     fun updateCustomThemeEnabled(enabled: Boolean) {
-        _isCustomThemeEnabled.value = enabled
         _uiState.update { it.copy(isCustomThemeEnabled = enabled) }
         prefs.edit { putBoolean(Constants.PREF_CUSTOM_THEME_ENABLED, enabled) }
     }
 
     fun updateCustomColors(edge: Int, middle: Int, center: Int) {
-        _customEdgeColor.value = edge
-        _customMiddleColor.value = middle
-        _customCenterColor.value = center
         _uiState.update {
             it.copy(
                 customEdgeColor = edge,
@@ -125,27 +101,28 @@ class SettingsRepository private constructor(context: Context) {
     }
 
     fun updateTheme(theme: String) {
-        _selectedTheme.value = theme
         _uiState.update { it.copy(selectedTheme = theme) }
         prefs.edit { putString(Constants.PREF_THEME, theme) }
     }
 
     fun updateReverseColors(reverse: Boolean) {
-        _reverseColors.value = reverse
         _uiState.update { it.copy(reverseColors = reverse) }
         prefs.edit { putBoolean(Constants.PREF_REVERSE_COLORS, reverse) }
     }
 
     fun updateAudioVizEnabled(enabled: Boolean) {
-        _audioVizEnabled.value = enabled
         _uiState.update { it.copy(audioVizEnabled = enabled) }
         prefs.edit { putBoolean(Constants.PREF_AUDIO_VIZ, enabled) }
     }
 
     fun updateHasBgImage(hasImage: Boolean) {
-        _hasBgImage.value = hasImage
         _uiState.update { it.copy(hasBgImage = hasImage) }
         prefs.edit { putBoolean(Constants.PREF_HAS_BG_IMAGE, hasImage) }
+    }
+
+    fun updateGlowEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(glowEnabled = enabled) }
+        prefs.edit { putBoolean(Constants.PREF_GLOW_ENABLED, enabled) }
     }
 
     suspend fun saveBackgroundImage(uri: Uri): Boolean = withContext(Dispatchers.IO) {
@@ -158,7 +135,6 @@ class SettingsRepository private constructor(context: Context) {
             } ?: return@withContext false
 
             prefs.edit { putBoolean(Constants.PREF_HAS_BG_IMAGE, true) }
-            _hasBgImage.value = true
             _bgImageTrigger.update { it + 1 }
             _uiState.update {
                 it.copy(

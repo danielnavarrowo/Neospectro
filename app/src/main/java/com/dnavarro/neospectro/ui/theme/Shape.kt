@@ -20,8 +20,13 @@ object NeospectroShapeDefaults {
             }
         }
 
-    //val middleListItemShape: RoundedCornerShape
-      //  @Composable get() = RoundedCornerShape(shapes.extraSmall.topStart)
+    val middleListItemShape: RoundedCornerShape
+        @Composable get() {
+            val currentShapes = shapes
+            return remember(currentShapes) {
+                RoundedCornerShape(currentShapes.extraSmall.topStart)
+            }
+        }
 
     val bottomListItemShape: RoundedCornerShape
         @Composable get() {

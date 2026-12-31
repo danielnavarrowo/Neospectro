@@ -33,7 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Renders the live OpenGL ES 2.0 wave inside a [TextureView]-backed surface so Compose
+ * Renders the live OpenGL ES 2.0 wave inside a [android.view.TextureView]-backed surface so Compose
  * backdrop effects (Haze) can capture and blur it in real time.
  */
 @Composable
@@ -47,7 +47,7 @@ fun LiveWaveBackground(
     val lifecycleOwner = LocalLifecycleOwner.current
     val settingsRepository = remember(context) { SettingsRepository.getInstance(context) }
 
-    val theme = remember(
+    (val edgeColor, val middleColor, val centerColor) = remember(
         uiState.selectedTheme,
         uiState.isCustomThemeEnabled,
         uiState.customEdgeColor,
@@ -65,8 +65,8 @@ fun LiveWaveBackground(
             ThemeRepository.getTheme(uiState.selectedTheme)
         }
     }
-    val edge = if (uiState.reverseColors) theme.centerColor else theme.edgeColor
-    val center = if (uiState.reverseColors) theme.edgeColor else theme.centerColor
+    val edge = if (uiState.reverseColors) centerColor else edgeColor
+    val center = if (uiState.reverseColors) edgeColor else centerColor
 
     val hasAudioPermission = uiState.audioVizEnabled && ContextCompat.checkSelfPermission(
         context,
@@ -78,8 +78,9 @@ fun LiveWaveBackground(
     val glTextureView = remember(context) {
         GLTextureView(context).apply {
             renderer.mEdgeColor = edge
-            renderer.mMiddleColor = theme.middleColor
+            renderer.mMiddleColor = middleColor
             renderer.mCenterColor = center
+            renderer.setGlowEnabled(uiState.glowEnabled)
             setRenderer(renderer)
             onFrameUpdated = { frameTick++ }
         }
@@ -128,11 +129,12 @@ fun LiveWaveBackground(
         }
     }
 
-    // Push theme/color/audio updates immediately to the renderer
-    LaunchedEffect(edge, theme.middleColor, center, hasAudioPermission) {
+    // Push theme/color/audio/glow updates immediately to the renderer
+    LaunchedEffect(edge, middleColor, center, hasAudioPermission, uiState.glowEnabled) {
         glTextureView.queueEvent {
-            renderer.updateTextureColor(edge, theme.middleColor, center)
+            renderer.updateTextureColor(edge, middleColor, center)
             renderer.setAudioEnabled(hasAudioPermission)
+            renderer.setGlowEnabled(uiState.glowEnabled)
         }
     }
 

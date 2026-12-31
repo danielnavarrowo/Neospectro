@@ -331,7 +331,7 @@ fun CustomColorPickerBottomSheet(
 }
 
 /**
- * Renders one 0..255 RGB channel slider using [SliderState], keeping the thumb synced when the
+ * Renders one 0..255 RGB channel slider using [androidx.compose.material3.SliderState], keeping the thumb synced when the
  * channel value updates externally via tab switches, presets, or hex edits.
  */
 @Composable

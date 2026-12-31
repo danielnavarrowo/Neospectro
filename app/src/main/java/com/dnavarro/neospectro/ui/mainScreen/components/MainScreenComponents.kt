@@ -109,20 +109,20 @@ fun ThemeSelectorStrip(
         itemsIndexed(
             items = allThemes,
             key = { _, item -> item.id }
-        ) { _, item ->
-            val isCustom = item.id == Constants.THEME_CUSTOM
+        ) { _, (val id, val edgeColor, val middleColor, val centerColor) ->
+            val isCustom = id == Constants.THEME_CUSTOM
             val isSelected = if (isCustom) {
                 isCustomThemeEnabled
             } else {
-                !isCustomThemeEnabled && item.id == selectedTheme
+                !isCustomThemeEnabled && id == selectedTheme
             }
-            val edge = if (reverseColors) item.centerColor else item.edgeColor
-            val center = if (reverseColors) item.edgeColor else item.centerColor
+            val edge = if (reverseColors) centerColor else edgeColor
+            val center = if (reverseColors) edgeColor else centerColor
 
             ThemePill(
-                label = stringResource(themeLabelRes(item.id)),
+                label = stringResource(themeLabelRes(id)),
                 edgeColor = edge,
-                middleColor = item.middleColor,
+                middleColor = middleColor,
                 centerColor = center,
                 isCustom = isCustom,
                 selected = isSelected,
@@ -131,7 +131,7 @@ fun ThemeSelectorStrip(
                     if (isCustom) {
                         onCustomClick()
                     } else {
-                        onPresetSelected(item.id)
+                        onPresetSelected(id)
                     }
                 }
             )

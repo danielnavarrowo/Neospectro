@@ -3,8 +3,6 @@ package com.dnavarro.neospectro.ui.theme
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
-import androidx.compose.material3.SwitchColors
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
@@ -87,9 +85,4 @@ object CustomColors {
     val listItemColors: ListItemColors
         @Composable get() =
             ListItemDefaults.colors(containerColor = if (!black) colorScheme.surfaceBright else colorScheme.surfaceContainerHigh)
-
-    val switchColors: SwitchColors
-        @Composable get() = SwitchDefaults.colors(
-            checkedIconColor = colorScheme.primary,
-        )
 }

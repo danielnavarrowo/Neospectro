@@ -21,13 +21,14 @@ val releaseStoreFilePath: String? = keystoreProperties.getProperty("storeFile")
 android {
     namespace = "com.dnavarro.neospectro"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.dnavarro.neospectro"
         minSdk = 27
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.5.0"
+        versionCode = 13
+        versionName = "1.5.1"
     }
 
     signingConfigs {

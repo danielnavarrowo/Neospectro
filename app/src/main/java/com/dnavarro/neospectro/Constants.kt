@@ -15,6 +15,7 @@ object Constants {
     const val THEME_PURPLE = "theme_purple"
     const val THEME_CUSTOM = "theme_custom"
     const val PREF_HAS_BG_IMAGE = "pref_has_bg_image"
+    const val PREF_GLOW_ENABLED = "pref_glow_enabled"
     const val PREF_CUSTOM_THEME_ENABLED = "pref_custom_theme_enabled"
     const val PREF_CUSTOM_EDGE_COLOR = "pref_custom_edge_color"
     const val PREF_CUSTOM_MIDDLE_COLOR = "pref_custom_middle_color"

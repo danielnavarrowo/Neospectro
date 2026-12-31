@@ -255,18 +255,18 @@ private fun FloatingNavigationToolbar(
                 ),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
-                mainScreens.fastForEach { item ->
-                    val selected = currentRoute == item.route
+                mainScreens.fastForEach { (val route, val unselectedIcon, val selectedIcon, val label) ->
+                    val selected = currentRoute == route
                     TooltipBox(
                         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
                             TooltipAnchorPosition.Above
                         ),
-                        tooltip = { PlainTooltip { Text(stringResource(item.label)) } },
+                        tooltip = { PlainTooltip { Text(stringResource(label)) } },
                         state = rememberTooltipState(),
                     ) {
                         ToggleButton(
                             checked = selected,
-                            onCheckedChange = { onNavigate(item.route) },
+                            onCheckedChange = { onNavigate(route) },
                             shapes = FloatingToolbarButtonShapes,
                             colors = ToggleButtonDefaults.colors(
                                 containerColor = Color.Transparent,
@@ -280,13 +280,13 @@ private fun FloatingNavigationToolbar(
                                 Crossfade(selected) { isSelected ->
                                     if (isSelected) {
                                         Icon(
-                                            painterResource(item.selectedIcon),
-                                            stringResource(item.label)
+                                            painterResource(selectedIcon),
+                                            stringResource(label)
                                         )
                                     } else {
                                         Icon(
-                                            painterResource(item.unselectedIcon),
-                                            stringResource(item.label)
+                                            painterResource(unselectedIcon),
+                                            stringResource(label)
                                         )
                                     }
                                 }
@@ -296,7 +296,7 @@ private fun FloatingNavigationToolbar(
                                     exit = shrinkHorizontally(motionScheme.defaultSpatialSpec())
                                 ) {
                                     Text(
-                                        text = stringResource(item.label),
+                                        text = stringResource(label),
                                         fontSize = 15.sp,
                                         lineHeight = 20.sp,
                                         maxLines = 1,

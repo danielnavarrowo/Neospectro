@@ -10,6 +10,8 @@
     <string name="reverse_color_order">Invertir el orden de los colores</string>
     <string name="background_image">Imagen de fondo</string>
     <string name="background_image_desc">Selecciona una imagen de la galería para usarla como fondo.</string>
+    <string name="glow_effect">Efecto de brillo</string>
+    <string name="glow_effect_desc">Agrega un brillo de neón suave alrededor de los bordes de la onda.</string>
     <string name="apply">Aplicar</string>
     <string name="choose_image">Selecciona la imagen</string>
     <string name="original_code_desc">Basado en Music Visualization Wallpapers del Android Open Source Project</string>

@@ -36,22 +36,23 @@ class LWPService : OpenGLES2WallpaperService() {
             // Set initial texture
             currentTheme = settingsRepository.getTheme()
             reverseColors = settingsRepository.isReverseColors()
-            val theme = settingsRepository.getActiveWaveTheme()
+            (val edgeColor, val middleColor, val centerColor) = settingsRepository.getActiveWaveTheme()
 
-            val edge = if (reverseColors) theme.centerColor else theme.edgeColor
-            val center = if (reverseColors) theme.edgeColor else theme.centerColor
+            val edge = if (reverseColors) centerColor else edgeColor
+            val center = if (reverseColors) edgeColor else centerColor
 
             renderer!!.mEdgeColor = edge
-            renderer!!.mMiddleColor = theme.middleColor
+            renderer!!.mMiddleColor = middleColor
             renderer!!.mCenterColor = center
             lastAppliedEdgeColor = edge
-            lastAppliedMiddleColor = theme.middleColor
+            lastAppliedMiddleColor = middleColor
             lastAppliedCenterColor = center
             hasAppliedTheme = true
 
             setRenderer(renderer!!)
-            // Initial check for audio
+            // Initial check for audio, glow, and background image
             checkAudioPermission()
+            checkAndUpdateGlow()
             checkAndUpdateBgImage(force = true)
         }
 
@@ -73,16 +74,19 @@ class LWPService : OpenGLES2WallpaperService() {
                 Constants.PREF_HAS_BG_IMAGE -> {
                     checkAndUpdateBgImage(force = true)
                 }
+                Constants.PREF_GLOW_ENABLED -> {
+                    checkAndUpdateGlow()
+                }
             }
         }
 
         override fun onComputeColors(): WallpaperColors {
-            val theme = settingsRepository.getActiveWaveTheme()
-            val edge = if (reverseColors) theme.centerColor else theme.edgeColor
-            val center = if (reverseColors) theme.edgeColor else theme.centerColor
+            (val edgeColor, val middleColor, val centerColor) = settingsRepository.getActiveWaveTheme()
+            val edge = if (reverseColors) centerColor else edgeColor
+            val center = if (reverseColors) edgeColor else centerColor
             return WallpaperColors(
                 Color.valueOf(edge),
-                Color.valueOf(theme.middleColor),
+                Color.valueOf(middleColor),
                 Color.valueOf(center)
             )
         }
@@ -95,6 +99,7 @@ class LWPService : OpenGLES2WallpaperService() {
             if (visible) {
                  checkAudioPermission()
                  checkAndUpdateTheme()
+                 checkAndUpdateGlow()
                  checkAndUpdateBgImage(force = false)
             }
         }
@@ -126,14 +131,13 @@ class LWPService : OpenGLES2WallpaperService() {
         private fun checkAndUpdateTheme() {
             val newTheme = settingsRepository.getTheme()
             val newReverse = settingsRepository.isReverseColors()
-            val theme = settingsRepository.getActiveWaveTheme()
+            (val edgeColor, val middle = middleColor, val centerColor) = settingsRepository.getActiveWaveTheme()
 
             currentTheme = newTheme
             reverseColors = newReverse
 
-            val edge = if (reverseColors) theme.centerColor else theme.edgeColor
-            val middle = theme.middleColor
-            val center = if (reverseColors) theme.edgeColor else theme.centerColor
+            val edge = if (reverseColors) centerColor else edgeColor
+            val center = if (reverseColors) edgeColor else centerColor
 
             if (hasAppliedTheme &&
                 edge == lastAppliedEdgeColor &&
@@ -151,6 +155,13 @@ class LWPService : OpenGLES2WallpaperService() {
                 renderer?.updateTextureColor(edge, middle, center)
             }
             notifyColorsChanged()
+        }
+
+        private fun checkAndUpdateGlow() {
+            val glowEnabled = settingsRepository.isGlowEnabled()
+            queueEvent {
+                renderer?.setGlowEnabled(glowEnabled)
+            }
         }
 
         private fun checkAudioPermission() {

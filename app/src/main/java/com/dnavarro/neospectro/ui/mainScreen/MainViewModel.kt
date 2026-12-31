@@ -50,6 +50,10 @@ class MainViewModel(
         settingsRepository.updateHasBgImage(hasImage)
     }
 
+    fun updateGlowEnabled(enabled: Boolean) {
+        settingsRepository.updateGlowEnabled(enabled)
+    }
+
     fun handleBgImagePicked(uri: Uri?) {
         if (uri != null) {
             viewModelScope.launch {
